@@ -1,5 +1,20 @@
 {
   "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
+    {
+      "source": "/api/rag/:path*",
+      "destination": "https://scholarhub-rag.onrender.com/api/rag/:path*"
+    },
+    {
+      "source": "/api/chat",
+      "destination": "https://scholarhub-rag.onrender.com/api/chat"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "https://scholarhub-api-3o0l.onrender.com/api/:path*"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
   ]
 }

@@ -1,4 +1,10 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import {
+  clearDemoUser,
+  demoLogin,
+  getDemoUser,
+  isJsonResponse,
+} from '../utils/demoApi'
 
 const AuthContext = createContext(null)
 
@@ -11,6 +17,7 @@ export function AuthProvider({ children }) {
 
     fetch('/api/auth/me', { credentials: 'include' })
       .then(async (response) => {
+        if (!isJsonResponse(response)) return getDemoUser()
         if (!response.ok) return null
         const data = await response.json()
         return data.user
@@ -19,7 +26,7 @@ export function AuthProvider({ children }) {
         if (active) setUser(nextUser)
       })
       .catch(() => {
-        if (active) setUser(null)
+        if (active) setUser(getDemoUser())
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -31,23 +38,43 @@ export function AuthProvider({ children }) {
   }, [])
 
   async function login(email, password) {
-    const response = await fetch('/api/auth/login', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
-    })
+    let response
+    try {
+      response = await fetch('/api/auth/login', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      })
+    } catch {
+      const demoUser = demoLogin(email, password)
+      setUser(demoUser)
+      return demoUser
+    }
+
+    if (!isJsonResponse(response)) {
+      const demoUser = demoLogin(email, password)
+      setUser(demoUser)
+      return demoUser
+    }
+
     const data = await response.json()
     if (!response.ok) throw new Error(data.error || 'Unable to sign in.')
+    clearDemoUser()
     setUser(data.user)
     return data.user
   }
 
   async function logout() {
-    await fetch('/api/auth/logout', {
-      method: 'POST',
-      credentials: 'include',
-    })
+    try {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'include',
+      })
+    } catch {
+      // Ignore network errors when running in static demo mode.
+    }
+    clearDemoUser()
     setUser(null)
   }
 

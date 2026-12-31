@@ -1,3 +1,10 @@
+import {
+  addDemoStudent,
+  deleteDemoStudent,
+  getDemoStudents,
+  isJsonResponse,
+} from './demoApi'
+
 export const STUDENTS_API_URL = '/api/students'
 
 export async function loadStudentsRequest(
@@ -10,6 +17,11 @@ export async function loadStudentsRequest(
       credentials: 'include',
     })
 
+    if (!isJsonResponse(response)) {
+      onSuccess(getDemoStudents())
+      return
+    }
+
     if (!response.ok) {
       throw new Error(`Request failed with status ${response.status}`)
     }
@@ -18,6 +30,10 @@ export async function loadStudentsRequest(
     onSuccess(Array.isArray(data) ? data : [])
   } catch (err) {
     if (err.name === 'AbortError') return
+    if (err instanceof TypeError) {
+      onSuccess(getDemoStudents())
+      return
+    }
     onError(
       err.message || 'Unable to connect to the student directory service.',
     )
@@ -29,14 +45,23 @@ export async function loadStudentsRequest(
 }
 
 export async function addStudentRequest(student) {
-  const response = await fetch(STUDENTS_API_URL, {
-    method: 'POST',
-    credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(student),
-  })
+  let response
+  try {
+    response = await fetch(STUDENTS_API_URL, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(student),
+    })
+  } catch {
+    return addDemoStudent(student)
+  }
+
+  if (!isJsonResponse(response)) {
+    return addDemoStudent(student)
+  }
 
   const data = await response.json()
   if (!response.ok) {
@@ -52,10 +77,21 @@ export async function addStudentRequest(student) {
 }
 
 export async function deleteStudentRequest(studentId) {
-  const response = await fetch(`${STUDENTS_API_URL}/${studentId}`, {
-    method: 'DELETE',
-    credentials: 'include',
-  })
+  let response
+  try {
+    response = await fetch(`${STUDENTS_API_URL}/${studentId}`, {
+      method: 'DELETE',
+      credentials: 'include',
+    })
+  } catch {
+    deleteDemoStudent(studentId)
+    return
+  }
+
+  if (!isJsonResponse(response)) {
+    deleteDemoStudent(studentId)
+    return
+  }
 
   if (!response.ok) {
     const data = await response.json().catch(() => ({}))

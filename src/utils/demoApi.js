@@ -1,4 +1,5 @@
 const DEMO_USER_KEY = 'scholarhub_demo_user'
+const DEMO_REGISTERED_USERS_KEY = 'scholarhub_registered_users'
 const DEMO_STUDENTS_KEY = 'scholarhub_demo_students'
 const DEMO_DOCS_KEY = 'scholarhub_demo_documents'
 const DEMO_CONVOS_KEY = 'scholarhub_demo_conversations'
@@ -103,8 +104,73 @@ export function getDemoUser() {
   }
 }
 
+export function getRegisteredUsers() {
+  try {
+    const raw = localStorage.getItem(DEMO_REGISTERED_USERS_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+export function registerDemoUser({ name, email, password }) {
+  const normalizedName = String(name || '').trim()
+  const normalizedEmail = String(email || '').trim().toLowerCase()
+  if (normalizedName.length < 2) {
+    throw new Error('Please enter your full name (at least 2 characters).')
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    throw new Error('Please enter a valid email address.')
+  }
+  if (String(password || '').length < 6) {
+    throw new Error('Password must be at least 6 characters.')
+  }
+
+  const existing = getRegisteredUsers()
+  if (
+    existing.some((account) => account.email === normalizedEmail) ||
+    DEMO_ACCOUNTS.some((account) => account.email === normalizedEmail)
+  ) {
+    throw new Error('An account with this email already exists.')
+  }
+
+  const user = {
+    id: `user-${Date.now()}`,
+    name: normalizedName,
+    email: normalizedEmail,
+    role: 'student',
+  }
+  const updated = [...existing, { email: normalizedEmail, password, user }]
+  try {
+    localStorage.setItem(DEMO_REGISTERED_USERS_KEY, JSON.stringify(updated))
+    localStorage.setItem(DEMO_USER_KEY, JSON.stringify(user))
+  } catch {
+    // Ignore storage quota errors in restricted browsing contexts.
+  }
+  return user
+}
+
+export function findRegisteredDemoUser(email, password) {
+  const normalizedEmail = String(email || '').trim().toLowerCase()
+  const match = getRegisteredUsers().find(
+    (account) =>
+      account.email === normalizedEmail && account.password === password,
+  )
+  if (!match) return null
+  try {
+    localStorage.setItem(DEMO_USER_KEY, JSON.stringify(match.user))
+  } catch {
+    // Ignore storage errors.
+  }
+  return match.user
+}
+
 export function demoLogin(email, password) {
   const normalizedEmail = String(email || '').trim().toLowerCase()
+  const registeredUser = findRegisteredDemoUser(normalizedEmail, password)
+  if (registeredUser) return registeredUser
+
   const match = DEMO_ACCOUNTS.find(
     (account) =>
       account.email === normalizedEmail && account.password === password,

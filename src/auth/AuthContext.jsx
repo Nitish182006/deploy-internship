@@ -2,8 +2,10 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import {
   clearDemoUser,
   demoLogin,
+  findRegisteredDemoUser,
   getDemoUser,
   isJsonResponse,
+  registerDemoUser,
 } from '../utils/demoApi'
 
 const AuthContext = createContext(null)
@@ -59,7 +61,42 @@ export function AuthProvider({ children }) {
     }
 
     const data = await response.json()
-    if (!response.ok) throw new Error(data.error || 'Unable to sign in.')
+    if (!response.ok) {
+      const localUser = findRegisteredDemoUser(email, password)
+      if (localUser) {
+        setUser(localUser)
+        return localUser
+      }
+      throw new Error(data.error || 'Unable to sign in.')
+    }
+    clearDemoUser()
+    setUser(data.user)
+    return data.user
+  }
+
+  async function register(name, email, password) {
+    let response
+    try {
+      response = await fetch('/api/auth/register', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, email, password }),
+      })
+    } catch {
+      const newUser = registerDemoUser({ name, email, password })
+      setUser(newUser)
+      return newUser
+    }
+
+    if (response.status === 404 || !isJsonResponse(response)) {
+      const newUser = registerDemoUser({ name, email, password })
+      setUser(newUser)
+      return newUser
+    }
+
+    const data = await response.json()
+    if (!response.ok) throw new Error(data.error || 'Unable to create account.')
     clearDemoUser()
     setUser(data.user)
     return data.user
@@ -79,7 +116,7 @@ export function AuthProvider({ children }) {
   }
 
   const value = useMemo(
-    () => ({ user, loading, login, logout }),
+    () => ({ user, loading, login, register, logout }),
     [user, loading],
   )
 

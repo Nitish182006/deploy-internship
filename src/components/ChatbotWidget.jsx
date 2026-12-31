@@ -1,4 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
+import {
+  addDemoDocument,
+  createDemoConversation,
+  deleteDemoConversation,
+  deleteDemoDocument,
+  demoChat,
+  getDemoConversations,
+  getDemoDocuments,
+  isJsonResponse,
+  renameDemoConversation,
+} from '../utils/demoApi'
 
 const API_URL = ''
 const suggestedPrompts = [
@@ -24,12 +35,22 @@ export default function ChatbotWidget() {
   ])
   const messagesEndRef = useRef(null)
 
-  async function api(path, options = {}) {
-    const response = await fetch(`${API_URL}${path}`, {
-      credentials: 'include',
-      ...options,
-      headers: options.headers || {},
-    })
+  async function api(path, options = {}, fallback) {
+    let response
+    try {
+      response = await fetch(`${API_URL}${path}`, {
+        credentials: 'include',
+        ...options,
+        headers: options.headers || {},
+      })
+    } catch {
+      if (fallback) return fallback()
+      throw new Error('Unable to reach the AI service.')
+    }
+    if (!isJsonResponse(response)) {
+      if (fallback) return fallback()
+      throw new Error('AI backend is not connected.')
+    }
     const data = await response.json().catch(() => ({}))
     if (!response.ok) throw new Error(data.detail || data.error || 'Request failed.')
     return data
@@ -38,11 +59,11 @@ export default function ChatbotWidget() {
   async function loadWorkspace() {
     try {
       const [documentData, conversationData] = await Promise.all([
-        api('/api/rag/documents'),
-        api('/api/rag/conversations'),
+        api('/api/rag/documents', {}, () => ({ documents: getDemoDocuments() })),
+        api('/api/rag/conversations', {}, () => ({ conversations: getDemoConversations() })),
       ])
-      setDocuments(documentData.documents)
-      setConversations(conversationData.conversations)
+      setDocuments(documentData.documents || [])
+      setConversations(conversationData.conversations || [])
     } catch {
       // The assistant remains usable and reports API errors in chat.
     }
@@ -67,7 +88,9 @@ export default function ChatbotWidget() {
 
   async function newConversation() {
     try {
-      const data = await api('/api/rag/conversations', { method: 'POST' })
+      const data = await api('/api/rag/conversations', { method: 'POST' }, () => ({
+        conversation: createDemoConversation(),
+      }))
       setConversationId(data.conversation.id)
       setConversations((current) => [data.conversation, ...current])
       setMessages([{ role: 'assistant', content: 'New conversation started. What would you like to study?' }])
@@ -93,7 +116,9 @@ export default function ChatbotWidget() {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title }),
-      })
+      }, () => ({
+        conversation: renameDemoConversation(conversation.id, title) || { ...conversation, title },
+      }))
       setConversations((current) => current.map((item) => item.id === conversation.id ? data.conversation : item))
     } catch (error) {
       window.alert(error.message)
@@ -102,7 +127,10 @@ export default function ChatbotWidget() {
 
   async function deleteConversation(conversationIdToDelete) {
     if (!window.confirm('Delete this conversation?')) return
-    await api(`/api/rag/conversations/${conversationIdToDelete}`, { method: 'DELETE' })
+    await api(`/api/rag/conversations/${conversationIdToDelete}`, { method: 'DELETE' }, () => {
+      deleteDemoConversation(conversationIdToDelete)
+      return {}
+    })
     setConversations((current) => current.filter((item) => item.id !== conversationIdToDelete))
     if (conversationIdToDelete === conversationId) {
       setConversationId('')
@@ -118,7 +146,9 @@ export default function ChatbotWidget() {
       const form = new FormData()
       form.append('file', file)
       try {
-        const data = await api('/api/rag/documents', { method: 'POST', body: form })
+        const data = await api('/api/rag/documents', { method: 'POST', body: form }, async () => ({
+          document: await addDemoDocument(file),
+        }))
         setDocuments((current) => [...current, data.document])
       } catch (error) {
         setDocuments((current) => [...current, {
@@ -134,7 +164,10 @@ export default function ChatbotWidget() {
   }
 
   async function deleteDocument(documentId) {
-    await api(`/api/rag/documents/${documentId}`, { method: 'DELETE' })
+    await api(`/api/rag/documents/${documentId}`, { method: 'DELETE' }, () => {
+      deleteDemoDocument(documentId)
+      return {}
+    })
     setDocuments((current) => current.filter((item) => item.id !== documentId))
   }
 
@@ -152,7 +185,7 @@ export default function ChatbotWidget() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message, conversation_id: conversationId, mode }),
-      })
+      }, () => demoChat({ message, conversation_id: conversationId, mode, assistantMode }))
       setConversationId(data.conversation_id)
       setMessages((current) => [...current, {
         role: 'assistant',

@@ -2,6 +2,7 @@ import {
   addDemoStudent,
   deleteDemoStudent,
   getDemoStudents,
+  getDemoUser,
   isJsonResponse,
 } from './demoApi'
 
@@ -17,7 +18,7 @@ export async function loadStudentsRequest(
       credentials: 'include',
     })
 
-    if (!isJsonResponse(response)) {
+    if (!isJsonResponse(response) || (response.status === 401 && getDemoUser())) {
       onSuccess(getDemoStudents())
       return
     }
@@ -59,7 +60,7 @@ export async function addStudentRequest(student) {
     return addDemoStudent(student)
   }
 
-  if (!isJsonResponse(response)) {
+  if (!isJsonResponse(response) || (response.status === 401 && getDemoUser())) {
     return addDemoStudent(student)
   }
 
@@ -88,7 +89,7 @@ export async function deleteStudentRequest(studentId) {
     return
   }
 
-  if (!isJsonResponse(response)) {
+  if (!isJsonResponse(response) || (response.status === 401 && getDemoUser())) {
     deleteDemoStudent(studentId)
     return
   }

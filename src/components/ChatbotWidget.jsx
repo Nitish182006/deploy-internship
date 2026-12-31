@@ -7,6 +7,7 @@ import {
   demoChat,
   getDemoConversations,
   getDemoDocuments,
+  getDemoUser,
   isJsonResponse,
   renameDemoConversation,
 } from '../utils/demoApi'
@@ -47,7 +48,7 @@ export default function ChatbotWidget() {
       if (fallback) return fallback()
       throw new Error('Unable to reach the AI service.')
     }
-    if (!isJsonResponse(response)) {
+    if (!isJsonResponse(response) || (response.status === 401 && getDemoUser())) {
       if (fallback) return fallback()
       throw new Error('AI backend is not connected.')
     }
